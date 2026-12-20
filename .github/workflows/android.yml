@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android Release APK
 on:
   workflow_dispatch:
   push:
@@ -13,10 +13,24 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
-        run: gradle assembleDebug
-      - name: Upload APK
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.DEADRUN_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Missing DEADRUN_KEYSTORE_BASE64 repository secret"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/dead-run-release.jks"
+      - name: Build signed release APK
+        env:
+          DEADRUN_KEYSTORE_PATH: ${{ runner.temp }}/dead-run-release.jks
+          DEADRUN_STORE_PASSWORD: ${{ secrets.DEADRUN_STORE_PASSWORD }}
+          DEADRUN_KEY_ALIAS: ${{ secrets.DEADRUN_KEY_ALIAS }}
+          DEADRUN_KEY_PASSWORD: ${{ secrets.DEADRUN_KEY_PASSWORD }}
+        run: gradle assembleRelease
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: dead-run-motorcycle-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: dead-run-motorcycle-release
+          path: app/build/outputs/apk/release/app-release.apk
