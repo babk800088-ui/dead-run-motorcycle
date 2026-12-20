@@ -1,4 +1,4 @@
-name: Build Android Release APK
+name: Build Android Release for Cafe Bazaar
 on:
   workflow_dispatch:
   push:
@@ -25,15 +25,38 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/dead-run-release.jks"
           keytool -list -keystore "$RUNNER_TEMP/dead-run-release.jks" -storepass "$STORE_PASSWORD" -alias deadrun
-      - name: Build signed release APK
+      - name: Build signed release AAB and APK
         env:
           DEADRUN_KEYSTORE_PATH: ${{ runner.temp }}/dead-run-release.jks
           DEADRUN_STORE_PASSWORD: ${{ secrets.DEADRUN_STORE_PASSWORD }}
           DEADRUN_KEY_ALIAS: ${{ secrets.DEADRUN_KEY_ALIAS }}
           DEADRUN_KEY_PASSWORD: ${{ secrets.DEADRUN_KEY_PASSWORD }}
-        run: gradle assembleRelease
-      - name: Upload signed APK
+        run: |
+          set -e
+          gradle bundleRelease assembleRelease
+      - name: Generate Cafe Bazaar BIN
+        env:
+          STORE_PASSWORD: ${{ secrets.DEADRUN_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.DEADRUN_KEY_PASSWORD }}
+        run: |
+          set -e
+          curl -fL https://github.com/cafebazaar/bundle-signer/releases/download/v0.1.14/bundlesigner-0.1.14.jar -o "$RUNNER_TEMP/bundlesigner.jar"
+          mkdir -p app/build/outputs/bundle/release
+          java -jar "$RUNNER_TEMP/bundlesigner.jar" genbin -v \
+            --bundle app/build/outputs/bundle/release/app-release.aab \
+            --bin app/build/outputs/bundle/release/ \
+            --v2-signing-enabled true \
+            --v3-signing-enabled false \
+            --ks "$RUNNER_TEMP/dead-run-release.jks" \
+            --ks-key-alias deadrun \
+            --ks-pass "env:STORE_PASSWORD" \
+            --key-pass "env:KEY_PASSWORD"
+          test -s app/build/outputs/bundle/release/app-release.bin
+      - name: Upload Bazaar AAB and BIN
         uses: actions/upload-artifact@v4
         with:
-          name: dead-run-motorcycle-release-v1.1.0
-          path: app/build/outputs/apk/release/app-release.apk
+          name: dead-run-motorcycle-bazaar-v1.1.0
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/bundle/release/app-release.bin
+            app/build/outputs/apk/release/app-release.apk
