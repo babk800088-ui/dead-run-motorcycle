@@ -13,15 +13,18 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Decode release keystore
+      - name: Decode and verify release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.DEADRUN_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DEADRUN_STORE_PASSWORD }}
         run: |
+          set -e
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "Missing DEADRUN_KEYSTORE_BASE64 repository secret"
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/dead-run-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/dead-run-release.jks" -storepass "$STORE_PASSWORD" -alias deadrun
       - name: Build signed release APK
         env:
           DEADRUN_KEYSTORE_PATH: ${{ runner.temp }}/dead-run-release.jks
@@ -32,5 +35,5 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: dead-run-motorcycle-release
+          name: dead-run-motorcycle-release-v1.1.0
           path: app/build/outputs/apk/release/app-release.apk
